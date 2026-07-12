@@ -2,139 +2,182 @@
 
 ## 概述
 
-Bloret Launcher 的 web.py 模块提供了一个内置的 HTTP 服务器，用于处理 OAuth 认证、插件安装确认和相关操作。该服务器在端口 25252 上运行，提供了一系列 API 端点来支持 Launcher 的功能。
+Bloret Launcher 内置 HTTP 服务（`modules/web.py`），监听本地端口 **25252**，用于：
+
+- Bloret PassPort OAuth 回调
+- 插件安装确认页与安装
+- 遥控器 / 手柄等页面
+- **Plugin Web API**（`/api/v1/*`，供外部程序与插件调用）
+
+> 插件**进程内开发**（主题、钩子、Agent 等）请优先阅读：**[插件开发规范](插件开发规范)**。
 
 ## 基础信息
 
-- **主机**: localhost
-- **端口**: 25252
-- **基础URL**: http://localhost:25252
+| 项 | 值 |
+|----|-----|
+| 主机 | `localhost` / `127.0.0.1` |
+| 端口 | `25252` |
+| 基础 URL | `http://localhost:25252` |
 
-## API 端点
+---
 
-### 1. Bloret Passport OAuth 认证
+## 1. Bloret Passport OAuth 认证
 
-#### GET /login/Bloret-PassPort
+### GET `/login/Bloret-PassPort`
 
 处理 Bloret Passport 的 OAuth 认证回调。
 
 **参数**:
-- `code` (可选): OAuth 认证码
 
-**响应**:
-- 成功时返回 OAuth 认证成功页面
-- 失败时返回错误页面
+- `code`（可选）: OAuth 认证码
 
-**流程**:
-1. 用户在 OAuth 提供商处完成认证后被重定向到此端点
-2. 服务器使用认证码向验证服务器发起请求
-3. 根据验证结果返回成功或失败页面
+**响应**: 成功 / 失败 HTML 页面。
 
-### 2. 插件管理
+---
 
-#### GET /plugin/add
+## 2. 插件交互页面（HTML）
 
-统一的插件添加端点，支持确认和安装操作。
+### GET `/plugin/add`
+
+统一插件添加入口（确认或安装）。
 
 **参数**:
-- `action` (可选): 操作类型，可选值为 `confirm` 或 [install](file://g:\Work\git\Bloret-Launcher\modules\install.py#L0-L0)，默认为 `confirm`
-- `list` (可选): 插件列表 URL，用于获取插件信息
-- `download` (可选): 插件下载链接
-- `name` (可选): 插件名称
-- `master` (可选): 插件作者
-- [version](file://g:\Work\git\Bloret-Launcher\.github\workflows\refresh-version.py#L54-L54) (可选): 插件版本
 
-**操作类型**:
+| 参数 | 说明 |
+|------|------|
+| `action` | `confirm`（默认）或 `install` |
+| `list` | 插件信息 JSON 的 URL |
+| `download` | 插件 ZIP 下载 URL |
+| `name` / `master` / `version` | 可选元数据 |
+| `oauth` | 部分场景需要 |
+| `redirect` | 成功后跳转 URL（可选） |
 
-##### action=confirm (默认)
+**推荐用法（给用户安装链接）**:
 
-显示插件安装确认页面。
+```text
+http://localhost:25252/plugin/add?action=confirm&list=https://example.com/plugin.json
+```
 
-**参数组合**:
-1. 提供 `list` 参数：从指定 URL 获取插件信息
-2. 提供 `name` 和 `download` 参数：使用查询参数中的插件信息
+`list` 指向的 JSON 示例：
 
-**响应**:
-- 成功时返回插件安装确认页面
-- 失败时返回错误页面
+```json
+{
+  "name": "My Plugin",
+  "master": "Author",
+  "download": "https://example.com/my-plugin.zip",
+  "version": "1.0.0"
+}
+```
 
-##### action=install
+### GET `/plugin/confirm`、`/plugin/install`
 
-执行插件安装操作。
+旧版路径，功能已并入 `/plugin/add`，仍可能可用。
 
-**必需参数**:
-- `download`: 插件下载链接
+---
 
-**响应**:
-- 成功时返回插件安装成功页面
-- 失败时返回错误页面
+## 3. Plugin Web API（`/api/v1`）
 
-#### GET /plugin/confirm (已弃用)
+> **规则**：默认 **仅 GET**；多数接口 **必须携带 `oauth`**；可选 `redirect=<url>`。
 
-插件安装确认页面（已合并到 [/plugin/add](#get-pluginadd)）。
+### OAuth 参数
 
-#### GET /plugin/install (已弃用)
+推荐 JSON 并 URL 编码：
 
-插件安装操作（已合并到 [/plugin/add](#get-pluginadd)）。
+```text
+oauth={"name":"APP_NAME","secret":"APP_SECRET"}
+```
 
-### 3. 静态资源
+兼容：`APP_NAME:APP_SECRET`、`oauth_name` + `oauth_secret` 等。
+服务端会向 Bloret PassPort 校验应用。
 
-#### GET /index.css
+### 通用响应
 
-提供 CSS 样式表文件。
+成功：
 
-**响应**:
-- 成功时返回 CSS 文件内容
-- 文件不存在时返回 404 错误
+```json
+{ "status": "success", "message": "...", "data": { } }
+```
 
-## 页面样式规范
+失败：
 
-所有网页界面都遵循统一的设计规范：
+```json
+{ "status": "error", "message": "原因" }
+```
 
-1. **背景图片**:
-   - URL: `http://pcfs.eno.ink:20009/api/img/Takanashi-Hoshino?ratio=16_9`
-   - 样式: 缩放并居中显示，不重复
+### 端点列表
 
-2. **设计风格**:
-   - 使用 Apple Liquid Glass 设计风格
-   - 毛玻璃效果背景容器
-   - 渐变色彩背景
+| 路径 | 说明 |
+|------|------|
+| `/api/v1/ping` | 健康检查 |
+| `/api/v1/system/info` | 系统与路径信息 |
+| `/api/v1/launch/items` | 启动项列表 |
+| `/api/v1/launch/start?version=` | 启动游戏 |
+| `/api/v1/passport/status` | 通行证登录状态 |
+| `/api/v1/passport/sync-accounts` | 同步账户 |
+| `/api/v1/passport/prepare-launch-account` | 启动前账户准备 |
+| `/api/v1/minecraft/accounts` | Minecraft 账户配置 |
+| `/api/v1/config/get?key=` | 读配置 |
+| `/api/v1/config/set?key=&value=` | 写配置 |
+| `/api/v1/activity/get` | 活动信息 |
+| `/api/v1/activity/refresh` | 刷新活动 |
+| `/api/v1/plugin/install?download=&name=` | 安装插件 |
+| `/api/v1/plugin/list` | 插件列表（含启用状态等） |
+| `/api/v1/plugin/uninstall?name=` | 卸载 |
+| `/api/v1/plugin/enable?name=` | **启用**插件 |
+| `/api/v1/plugin/disable?name=` | **禁用**插件 |
+| `/api/v1/plugin/info?name=` | 插件详情（`name` 可省略） |
+| `/api/v1/help` | 规则与路径清单 |
+
+更完整的字段说明见主仓库 `PLUGIN_WEB_API.md`。
+
+**示例 — 启动游戏**:
+
+```text
+GET http://localhost:25252/api/v1/launch/start?version=1.20.4&oauth=...
+```
+
+**示例 — 启用插件**:
+
+```text
+GET http://localhost:25252/api/v1/plugin/enable?name=com.example.demo&oauth=...
+```
+
+---
+
+## 4. 静态资源
+
+### GET `/index.css`
+
+返回样式表；不存在时 404。
+
+---
 
 ## 错误处理
 
-API 使用以下 HTTP 状态码：
+| 状态码 | 含义 |
+|--------|------|
+| 200 | 成功 |
+| 302 | 带 `redirect` 时的跳转 |
+| 400 | 参数错误 |
+| 401 | OAuth 失败 |
+| 404 | 未找到 |
+| 500 | 服务器错误 |
 
-- `200`: 请求成功
-- `400`: 请求参数错误
-- `404`: 资源未找到
-- `500`: 服务器内部错误
+HTML 接口返回友好错误页；JSON API 返回上述 JSON。
 
-所有错误都会返回一个用户友好的错误页面，包含详细的错误信息。
+---
 
-## 安全考虑
+## 安全
 
-1. OAuth 认证使用 app_id 和 app_secret 进行验证
-2. 插件安装前需要用户确认，防止恶意插件安装
-3. 所有页面都使用 HTTPS 资源（背景图片除外）
+1. `/api/v1` 依赖 PassPort 应用 OAuth，勿泄露 app secret。
+2. 插件安装前应有用户确认（确认页）。
+3. 仅监听本机；勿将 25252 暴露到公网。
+4. 进程内 Python 插件等同本地代码执行，只安装可信插件。详见 [插件开发规范](插件开发规范)。
 
-## 使用示例
-
-### OAuth 认证流程
-
-1. 用户被重定向到 OAuth 提供商
-2. 认证完成后，用户被重定向回: `http://localhost:25252/login/Bloret-PassPort?code=AUTH_CODE`
-3. 服务器验证认证码并显示结果页面
-
-### 插件安装流程
-
-显示插件确认页面:
-
-请将用户导向 http://localhost:25252/plugin/add?list=<插件 list 清单>
-
+---
 
 ## 注意事项
 
-1. 服务器在模块导入时自动启动
-2. 所有页面都针对中文环境进行了优化
-3. 插件安装是同步操作，会阻塞当前请求线程直到安装完成
-4. 插件安装结果通过网页直接反馈给用户
+1. 启动器运行时服务才可用。
+2. 安装 ZIP 可能较慢，请等待页面反馈。
+3. 进程内扩展（钩子 / 主题 / Agent）**不是**仅靠 Web API 完成，需按 [插件开发规范](插件开发规范) 编写 `plugin.json` 与可选 `main.py`。
